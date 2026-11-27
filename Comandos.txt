@@ -1,0 +1,3 @@
+Comandos:
+T - Liga ou desliga o timer no canto
+Setas - Direita para correto e Esquerda para incorreto

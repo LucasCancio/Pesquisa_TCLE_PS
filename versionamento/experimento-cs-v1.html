@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<title>Experimento CS V1</title>
+
+<style>
+body {
+    margin: 0;
+    font-family: Arial;
+    background: white;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+}
+
+#menu { text-align: center; }
+
+.menu-btn {
+    font-size: 28px;
+    padding: 15px 30px;
+    margin: 10px;
+    cursor: pointer;
+}
+
+#game { display: none; text-align: center; }
+
+#top, #bottom {
+    font-size: 80px;
+    margin: 20px;
+}
+
+/* 🔥 SCORE NOVO */
+#score {
+    position: fixed;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 48px;
+    font-weight: bold;
+}
+
+/* mantém timer e outros */
+#timer { position: absolute; bottom: 20px; left: 30px; }
+#fullscreen { position: absolute; top: 20px; left: 20px; }
+
+#endBtn {
+    position: absolute;
+    bottom: 20px;
+    right: 30px;
+    padding: 10px 15px;
+    cursor: pointer;
+}
+</style>
+</head>
+
+<body>
+
+<div id="menu">
+    <button class="menu-btn" onclick="iniciarFase(1)">Fase 1</button>
+    <button class="menu-btn" onclick="iniciarFase(2)">Fase 2</button>
+    <button class="menu-btn" onclick="iniciarFase(3)">Fase 3</button>
+</div>
+
+<button id="fullscreen">⛶ Tela cheia</button>
+<div id="score" style="display:none;">Pontos: 0</div>
+<div id="timer" style="display:none;">Tempo: 300</div>
+
+<button id="endBtn" style="display:none;" onclick="encerrarFase()">
+Encerrar Fase</button>
+
+<div id="game">
+    <div id="top"></div>
+    <div id="bottom"></div>
+    <p>← Errado | → Correto</p>
+</div>
+
+<audio id="coin" preload="auto">
+    <source src="./sons/som-de-moeda.wav" type="audio/wav">
+</audio>
+
+<audio id="somFase2" preload="auto">
+    <source src="./sons/tom-alto-20s.wav" type="audio/wav">
+</audio>
+
+<script>
+// CONFIG
+const cores = {
+    "Verde": "green",
+    "Vermelho": "red",
+    "Amarelo": "gold",
+    "Azul": "blue"
+};
+
+const nomes = Object.keys(cores);
+
+// ESTADO
+let score = 0;
+let rodada = {};
+let jogando = false;
+
+let tempo = 300;
+let intervaloTimer = null;
+
+let inicioExperimento = 0;
+let faseAtual = 1;
+
+let audioLiberado = false;
+
+const coin = document.getElementById("coin");
+const somFase2 = document.getElementById("somFase2");
+
+// LOG
+let eventos = [];
+let tentativaAtual = 0;
+
+// controle de som
+let gatilhosTocados = [];
+
+// =========================
+// TEMPO
+// =========================
+function tempoDecorrido() {
+    let ms = performance.now() - inicioExperimento;
+    return (ms / 1000).toFixed(3);
+}
+
+function registrarEvento(tipo) {
+    eventos.push({
+        tempo: tempoDecorrido(),
+        evento: tipo,
+        tentativa: tentativaAtual
+    });
+}
+
+// =========================
+// FASE
+// =========================
+function iniciarFase(fase) {
+    faseAtual = fase;
+
+    document.getElementById("menu").style.display = "none";
+    document.getElementById("game").style.display = "block";
+    document.getElementById("score").style.display = "block";
+    document.getElementById("timer").style.display = "block";
+    document.getElementById("endBtn").style.display = "block";
+
+    score = 0;
+    tempo = 300;
+    eventos = [];
+    tentativaAtual = 0;
+    gatilhosTocados = [];
+
+    inicioExperimento = performance.now();
+
+    jogando = true;
+
+    iniciarTimer();
+    novaRodada();
+}
+
+function encerrarFase() {
+    jogando = false;
+    clearInterval(intervaloTimer);
+
+    exportarCSV();
+
+    alert("Fase encerrada! Pontuação: " + score);
+    voltarMenu();
+}
+
+function voltarMenu() {
+    document.getElementById("menu").style.display = "block";
+    document.getElementById("game").style.display = "none";
+    document.getElementById("score").style.display = "none";
+    document.getElementById("timer").style.display = "none";
+    document.getElementById("endBtn").style.display = "none";
+}
+
+// =========================
+// TIMER
+// =========================
+function iniciarTimer() {
+    clearInterval(intervaloTimer);
+
+    intervaloTimer = setInterval(() => {
+        tempo--;
+
+        document.getElementById("timer").innerText = "Tempo: " + tempo;
+
+        let tempoPassado = 300 - tempo;
+
+        if (faseAtual === 2) {
+            [30, 110, 270].forEach(t => {
+                if (tempoPassado >= t && !gatilhosTocados.includes(t)) {
+                    tocarSomFase2();
+                    gatilhosTocados.push(t);
+                }
+            });
+        }
+
+        if (faseAtual === 3) {
+            [100, 140, 270].forEach(t => {
+                if (tempoPassado >= t && !gatilhosTocados.includes(t)) {
+                    tocarSomFase2();
+                    gatilhosTocados.push(t);
+                }
+            });
+        }
+
+        if (tempo <= 0) {
+            clearInterval(intervaloTimer);
+            jogando = false;
+
+            exportarCSV();
+
+            alert("Tempo acabou! Pontuação: " + score);
+            voltarMenu();
+        }
+
+    }, 1000);
+}
+
+// =========================
+// JOGO
+// =========================
+function novaRodada() {
+    tentativaAtual++;
+
+    rodada = {
+        top_text: nomes[Math.floor(Math.random() * nomes.length)],
+        top_color: nomes[Math.floor(Math.random() * nomes.length)],
+        bottom_text: nomes[Math.floor(Math.random() * nomes.length)],
+        bottom_color: nomes[Math.floor(Math.random() * nomes.length)]
+    };
+
+    registrarEvento("nova_rodada");
+    render();
+}
+
+function render() {
+    document.getElementById("score").innerText = "Pontos: " + score;
+
+    document.getElementById("top").innerText = rodada.top_text;
+    document.getElementById("top").style.color = cores[rodada.top_color];
+
+    document.getElementById("bottom").innerText = rodada.bottom_text;
+    document.getElementById("bottom").style.color = cores[rodada.bottom_color];
+}
+
+function verificar(match) {
+    if (!jogando) return;
+
+    desbloquearAudio();
+
+    let condicao = rodada.top_text === rodada.bottom_color;
+    let correto = (match === condicao);
+
+    if (correto) {
+        score++;
+        tocarSom();
+        registrarEvento("acerto");
+    } else {
+        score = Math.max(0, score - 1);
+        registrarEvento("erro");
+    }
+
+    novaRodada();
+}
+
+// =========================
+// SOM
+// =========================
+function tocarSomFase2() {
+    somFase2.pause();
+    somFase2.currentTime = 0;
+    somFase2.play();
+
+    registrarEvento("som_inicio");
+}
+
+somFase2.addEventListener("ended", () => {
+    if (jogando && (faseAtual === 2 || faseAtual === 3)) {
+        registrarEvento("som_fim");
+    }
+});
+
+// =========================
+// CSV
+// =========================
+function exportarCSV() {
+    let agora = new Date();
+
+    let nome = `fase${faseAtual}_${agora.getFullYear()}-${String(agora.getMonth()+1).padStart(2,'0')}-${String(agora.getDate()).padStart(2,'0')}_${String(agora.getHours()).padStart(2,'0')}-${String(agora.getMinutes()).padStart(2,'0')}-${String(agora.getSeconds()).padStart(2,'0')}.csv`;
+
+    let csv = "tempo_segundos;evento;tentativa\n";
+
+    eventos.forEach(e => {
+        csv += `${e.tempo};${e.evento};${e.tentativa}\n`;
+    });
+
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = nome;
+    a.click();
+}
+
+// =========================
+// ÁUDIO
+// =========================
+function desbloquearAudio() {
+    if (!audioLiberado) {
+        coin.play().then(() => {
+            coin.pause();
+            coin.currentTime = 0;
+            audioLiberado = true;
+        }).catch(() => {});
+    }
+}
+
+function tocarSom() {
+    if (!audioLiberado) return;
+
+    coin.pause();
+    coin.currentTime = 0;
+    coin.play();
+}
+
+// =========================
+// CONTROLES
+// =========================
+document.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight") verificar(true);
+    if (e.key === "ArrowLeft") verificar(false);
+});
+
+document.getElementById("fullscreen").onclick = () => {
+    if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen();
+    } else {
+        document.exitFullscreen();
+    }
+};
+</script>
+
+</body>
+</html>
